@@ -16,6 +16,8 @@ using ElCevichazo.Application.ExpenseTickets.Interfaces;
 using ElCevichazo.Application.ExpenseTickets.UseCases;
 using ElCevichazo.Application.Services.Interfaces;
 using ElCevichazo.Application.Services.UseCases;
+using ElCevichazo.Application.RecurringExpenses.Interfaces;
+using ElCevichazo.Application.RecurringExpenses.UseCases;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -76,6 +78,7 @@ builder.Services.AddScoped<IPasswordHasher, PasswordHasher>();
 builder.Services.AddScoped<ISuppliersRepository, SupplierRepository>();
 builder.Services.AddScoped<IExpenseTicketRepository, ExpenseTicketRepository>();
 builder.Services.AddScoped<IServicesRepository, ServicesRepository>();
+builder.Services.AddScoped<IRecurringExpensesRepository, RecurringExpensesRepository>();
 
 builder.Services.AddScoped<LoginUseCase>();
 builder.Services.AddScoped<LogoutUseCase>();
@@ -95,6 +98,10 @@ builder.Services.AddScoped<GetServicesUseCase>();
 builder.Services.AddScoped<RegisterServicesUseCase>();
 builder.Services.AddScoped<UpdateServiceUseCase>();
 builder.Services.AddScoped<UpdateServiceStatusUseCase>();
+builder.Services.AddScoped<GetRecurringExpensesUseCase>();
+builder.Services.AddScoped<RegisterRecurringExpenseUseCase>();
+builder.Services.AddScoped<UpdateRecurringExpenseUseCase>();
+builder.Services.AddScoped<UpdateRecurringExpenseStatusUseCase>();
 
 
 
