@@ -27,4 +27,6 @@ public class Supplier
     public ICollection<ExpenseTicket> ExpenseTickets { get; set; } = new List<ExpenseTicket>();
 
     public ICollection<Service> RestaurantServices { get; set; } = new List<Service>();
+
+    public ICollection<RecurringExpense> RecurringExpenses { get; set; } = new List<RecurringExpense>();
 }

@@ -36,4 +36,6 @@ public class Service
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+
+    public ICollection<RecurringExpense> RecurringExpenses { get; set; } = new List<RecurringExpense>();
 }
