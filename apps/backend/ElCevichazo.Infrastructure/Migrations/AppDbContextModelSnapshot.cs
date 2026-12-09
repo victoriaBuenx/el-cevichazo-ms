@@ -88,6 +88,56 @@ namespace ElCevichazo.Infrastructure.Migrations
                     b.ToTable("ExpenseTickets");
                 });
 
+            modelBuilder.Entity("ElCevichazo.Domain.Entities.RecurringExpense", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal>("EstimatedAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.Property<DateOnly>("NextDueDate")
+                        .HasColumnType("date");
+
+                    b.Property<int>("PaymentFrequency")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid?>("ServiceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateOnly>("StartDate")
+                        .HasColumnType("date");
+
+                    b.Property<Guid?>("SupplierId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NextDueDate");
+
+                    b.HasIndex("ServiceId");
+
+                    b.HasIndex("SupplierId");
+
+                    b.ToTable("RecurringExpenses");
+                });
+
             modelBuilder.Entity("ElCevichazo.Domain.Entities.RefreshToken", b =>
                 {
                     b.Property<Guid>("Id")
@@ -259,6 +309,23 @@ namespace ElCevichazo.Infrastructure.Migrations
                     b.Navigation("Supplier");
                 });
 
+            modelBuilder.Entity("ElCevichazo.Domain.Entities.RecurringExpense", b =>
+                {
+                    b.HasOne("ElCevichazo.Domain.Entities.Service", "Service")
+                        .WithMany("RecurringExpenses")
+                        .HasForeignKey("ServiceId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("ElCevichazo.Domain.Entities.Supplier", "Supplier")
+                        .WithMany("RecurringExpenses")
+                        .HasForeignKey("SupplierId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Service");
+
+                    b.Navigation("Supplier");
+                });
+
             modelBuilder.Entity("ElCevichazo.Domain.Entities.RefreshToken", b =>
                 {
                     b.HasOne("ElCevichazo.Domain.Entities.User", "User")
@@ -280,9 +347,16 @@ namespace ElCevichazo.Infrastructure.Migrations
                     b.Navigation("Supplier");
                 });
 
+            modelBuilder.Entity("ElCevichazo.Domain.Entities.Service", b =>
+                {
+                    b.Navigation("RecurringExpenses");
+                });
+
             modelBuilder.Entity("ElCevichazo.Domain.Entities.Supplier", b =>
                 {
                     b.Navigation("ExpenseTickets");
+
+                    b.Navigation("RecurringExpenses");
 
                     b.Navigation("RestaurantServices");
                 });
