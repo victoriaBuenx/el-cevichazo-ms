@@ -12,7 +12,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import type { TipoGastoHistorial } from "@/types/historial";
+import { SIN_PROVEEDOR, type TipoGastoHistorial } from "@/types/historial";
 
 export type FiltroTipoGasto = "todos" | TipoGastoHistorial;
 
@@ -159,7 +159,7 @@ export function HistorialFiltros({
                 </option>
               ))}
               {tieneSinProveedor && (
-                <option value="__sin_proveedor__">Sin proveedor asociado</option>
+                <option value={SIN_PROVEEDOR}>Sin proveedor asociado</option>
               )}
             </select>
           </div>

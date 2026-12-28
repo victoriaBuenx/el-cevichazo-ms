@@ -1,8 +1,9 @@
-import type { GastoRecurrente } from "@/types/gastoRecurrente";
-import type { RegistroHistorial } from "@/types/historial";
-import type { Proveedor } from "@/types/proveedor";
-import type { Servicio } from "@/types/servicio";
-import type { Ticket } from "@/types/ticket";
+import {
+  FILTROS_HISTORIAL_VACIOS,
+  type FiltrosHistorial,
+  type RegistroHistorial,
+  type TipoGastoHistorial,
+} from "@/types/historial";
 
 export function formatearMonedaHistorial(cantidad?: number | null): string {
   if (cantidad === undefined || cantidad === null) {
@@ -95,108 +96,60 @@ export function abrirArchivoEnNuevaPestana(url: string): void {
   window.open(url, "_blank", "noopener,noreferrer");
 }
 
-export function construirHistorial(
-  tickets: Ticket[],
-  servicios: Servicio[],
-  gastosRecurrentes: GastoRecurrente[],
-  proveedores: Proveedor[],
-): RegistroHistorial[] {
-  const mapaProveedores = new Map(proveedores.map((p) => [p.id, p.name]));
+// ---------------------------------------------------------------------------
+// Filtros del historial <-> query string de la URL
+// ---------------------------------------------------------------------------
 
-  const resolverProveedor = (
-    supplierId?: string | null,
-    supplierName?: string | null,
-  ): string | null => {
-    if (supplierName && supplierName.trim() !== "") return supplierName;
-    if (supplierId && mapaProveedores.has(supplierId)) {
-      return mapaProveedores.get(supplierId) ?? null;
-    }
-    return null;
+type SearchParamsLike = Record<string, string | string[] | undefined>;
+
+const TIPOS_VALIDOS: TipoGastoHistorial[] = ["ticket", "servicio", "recurrente"];
+const FECHA_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+
+function primerValor(valor: string | string[] | undefined): string {
+  if (Array.isArray(valor)) return valor[0] ?? "";
+  return valor ?? "";
+}
+
+export function filtrosDesdeSearchParams(
+  searchParams: SearchParamsLike,
+): FiltrosHistorial {
+  const tipo = primerValor(searchParams.tipo);
+  const desde = primerValor(searchParams.desde);
+  const hasta = primerValor(searchParams.hasta);
+  const proveedor = primerValor(searchParams.proveedor);
+
+  return {
+    busqueda: primerValor(searchParams.q),
+    tipoGasto: TIPOS_VALIDOS.includes(tipo as TipoGastoHistorial)
+      ? (tipo as TipoGastoHistorial)
+      : "todos",
+    proveedorId: proveedor || FILTROS_HISTORIAL_VACIOS.proveedorId,
+    fechaInicio: FECHA_REGEX.test(desde) ? desde : "",
+    fechaFin: FECHA_REGEX.test(hasta) ? hasta : "",
   };
+}
 
-  const registrosTickets: RegistroHistorial[] = tickets.map((t) => ({
-    id: `ticket-${t.id}`,
-    origenId: t.id,
-    tipoGasto: "ticket",
-    fecha: normalizarSoloFecha(t.fecha) || normalizarSoloFecha(t.createdAt),
-    etiquetaFecha: "Fecha del gasto",
-    proveedorId: t.proveedorId || null,
-    proveedorNombre: resolverProveedor(t.proveedorId, t.proveedorNombre),
-    concepto: t.descripcion,
-    detalleSecundario: t.observaciones ?? null,
-    importe: Number.isFinite(t.importe) ? t.importe : 0,
-    metodoPago: t.metodoPago,
-    estadoPago: t.estadoPago,
-    folio: t.folio,
-    registradoPor: t.registradoPor || "Caja general",
-    comprobanteUrl: t.comprobanteUrl ?? null,
-    comprobanteNombre: t.comprobanteNombre ?? null,
-    comprobanteTransferenciaUrl: t.comprobanteTransferenciaUrl ?? null,
-    comprobanteTransferenciaNombre: t.comprobanteTransferenciaNombre ?? null,
-    createdAt: t.createdAt,
-  }));
+export function filtrosAQueryString(filtros: FiltrosHistorial): string {
+  const params = new URLSearchParams();
+  const busqueda = filtros.busqueda.trim();
 
-  const registrosServicios: RegistroHistorial[] = servicios.map((s) => {
-    const fechaVenc = normalizarSoloFecha(s.nextDueDate);
-    const fechaCreacion = normalizarSoloFecha(s.createdAt);
+  if (busqueda) params.set("q", busqueda);
+  if (filtros.tipoGasto !== "todos") params.set("tipo", filtros.tipoGasto);
+  if (filtros.proveedorId !== "todos") params.set("proveedor", filtros.proveedorId);
+  if (filtros.fechaInicio) params.set("desde", filtros.fechaInicio);
+  if (filtros.fechaFin) params.set("hasta", filtros.fechaFin);
 
-    return {
-      id: `servicio-${s.id}`,
-      origenId: s.id,
-      tipoGasto: "servicio",
-      fecha: fechaVenc || fechaCreacion,
-      etiquetaFecha: fechaVenc ? "Próximo vencimiento" : "Fecha de registro",
-      proveedorId: s.supplierId ?? null,
-      proveedorNombre: resolverProveedor(s.supplierId, s.supplierName),
-      concepto: s.name,
-      detalleSecundario: s.description ?? null,
-      importe:
-        s.amount !== null && s.amount !== undefined ? Number(s.amount) : null,
-      metodoPago: null,
-      isActive: s.isActive,
-      frecuencia: s.paymentFrequency,
-      proximoVencimiento: fechaVenc || null,
-      createdAt: s.createdAt,
-    };
-  });
+  return params.toString();
+}
 
-  const registrosRecurrentes: RegistroHistorial[] = gastosRecurrentes.map(
-    (g) => {
-      const fechaInicio = normalizarSoloFecha(g.startDate);
-      const fechaVenc = normalizarSoloFecha(g.nextDueDate);
+export function hayFiltrosActivos(filtros: FiltrosHistorial): boolean {
+  return filtrosAQueryString(filtros) !== "";
+}
 
-      return {
-        id: `recurrente-${g.id}`,
-        origenId: g.id,
-        tipoGasto: "recurrente",
-        fecha: fechaInicio || fechaVenc || normalizarSoloFecha(g.createdAt),
-        etiquetaFecha: fechaInicio ? "Fecha de inicio" : "Próximo vencimiento",
-        proveedorId: g.supplierId ?? null,
-        proveedorNombre: resolverProveedor(g.supplierId, g.supplierName),
-        concepto: g.name,
-        detalleSecundario: g.serviceName
-          ? `Servicio: ${g.serviceName}`
-          : null,
-        servicioAsociadoNombre: g.serviceName ?? null,
-        importe: Number.isFinite(g.estimatedAmount)
-          ? Number(g.estimatedAmount)
-          : 0,
-        metodoPago: null,
-        isActive: g.isActive,
-        frecuencia: g.paymentFrequency,
-        proximoVencimiento: fechaVenc || null,
-        createdAt: g.createdAt,
-      };
-    },
+export function esRangoFechasInvalido(filtros: FiltrosHistorial): boolean {
+  return Boolean(
+    filtros.fechaInicio &&
+      filtros.fechaFin &&
+      filtros.fechaInicio > filtros.fechaFin,
   );
-
-  return [
-    ...registrosTickets,
-    ...registrosServicios,
-    ...registrosRecurrentes,
-  ].sort((a, b) => {
-    const cmpFecha = (b.fecha || "").localeCompare(a.fecha || "");
-    if (cmpFecha !== 0) return cmpFecha;
-    return (b.createdAt || "").localeCompare(a.createdAt || "");
-  });
 }

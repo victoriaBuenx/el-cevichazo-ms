@@ -18,6 +18,8 @@ using ElCevichazo.Application.Services.Interfaces;
 using ElCevichazo.Application.Services.UseCases;
 using ElCevichazo.Application.RecurringExpenses.Interfaces;
 using ElCevichazo.Application.RecurringExpenses.UseCases;
+using ElCevichazo.Application.ExpenseHistory.Interfaces;
+using ElCevichazo.Application.ExpenseHistory.UseCases;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -79,6 +81,7 @@ builder.Services.AddScoped<ISuppliersRepository, SupplierRepository>();
 builder.Services.AddScoped<IExpenseTicketRepository, ExpenseTicketRepository>();
 builder.Services.AddScoped<IServicesRepository, ServicesRepository>();
 builder.Services.AddScoped<IRecurringExpensesRepository, RecurringExpensesRepository>();
+builder.Services.AddScoped<IExpenseHistoryRepository, ExpenseHistoryRepository>();
 
 builder.Services.AddScoped<LoginUseCase>();
 builder.Services.AddScoped<LogoutUseCase>();
@@ -102,6 +105,7 @@ builder.Services.AddScoped<GetRecurringExpensesUseCase>();
 builder.Services.AddScoped<RegisterRecurringExpenseUseCase>();
 builder.Services.AddScoped<UpdateRecurringExpenseUseCase>();
 builder.Services.AddScoped<UpdateRecurringExpenseStatusUseCase>();
+builder.Services.AddScoped<GetExpenseHistoryUseCase>();
 
 
 
