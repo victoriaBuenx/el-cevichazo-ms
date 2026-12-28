@@ -9,6 +9,25 @@ export const TIPO_GASTO_LABELS: Record<TipoGastoHistorial, string> = {
   recurrente: "Gasto recurrente",
 };
 
+export const SIN_PROVEEDOR = "__sin_proveedor__";
+
+export type FiltrosHistorial = {
+  busqueda: string;
+  tipoGasto: "todos" | TipoGastoHistorial;
+  /** "todos", SIN_PROVEEDOR o el id del proveedor */
+  proveedorId: string;
+  fechaInicio: string; // YYYY-MM-DD o ""
+  fechaFin: string; // YYYY-MM-DD o ""
+};
+
+export const FILTROS_HISTORIAL_VACIOS: FiltrosHistorial = {
+  busqueda: "",
+  tipoGasto: "todos",
+  proveedorId: "todos",
+  fechaInicio: "",
+  fechaFin: "",
+};
+
 export type RegistroHistorial = {
   id: string;
   origenId: string;

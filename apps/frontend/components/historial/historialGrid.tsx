@@ -1,7 +1,7 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useState, useTransition } from "react";
+import { usePathname, useRouter } from "next/navigation";
 import { WarningCircleIcon, XIcon } from "@phosphor-icons/react";
 import {
   Alert,
@@ -10,44 +10,62 @@ import {
   AlertTitle,
 } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import type { GastoRecurrente } from "@/types/gastoRecurrente";
-import type { RegistroHistorial } from "@/types/historial";
-import type { Proveedor } from "@/types/proveedor";
-import type { Servicio } from "@/types/servicio";
-import type { Ticket } from "@/types/ticket";
-import { construirHistorial } from "./historialUtils";
-import { HistorialMetrics } from "./historialMetrics";
+import { cn } from "@/lib/utils";
 import {
-  HistorialFiltros,
-  type FiltroTipoGasto,
-  type OpcionProveedor,
-} from "./historialFiltros";
+  FILTROS_HISTORIAL_VACIOS,
+  type FiltrosHistorial,
+  type RegistroHistorial,
+} from "@/types/historial";
+import type { Proveedor } from "@/types/proveedor";
+import {
+  esRangoFechasInvalido,
+  filtrosAQueryString,
+  hayFiltrosActivos,
+} from "./historialUtils";
+import { HistorialMetrics } from "./historialMetrics";
+import { HistorialFiltros, type OpcionProveedor } from "./historialFiltros";
 import { HistorialTable } from "./historialTable";
 import { HistorialDetalleDialog } from "./historialDetalleDialog";
 
+const RETRASO_BUSQUEDA_MS = 400;
+
 interface HistorialGridProps {
-  initialTickets?: Ticket[];
-  initialServicios?: Servicio[];
-  initialGastosRecurrentes?: GastoRecurrente[];
+  /** Registros ya filtrados por el backend según los filtros de la URL. */
+  registros?: RegistroHistorial[];
+  /** Total de registros sin filtros, para las métricas. */
+  totalGeneral?: number;
+  filtrosIniciales?: FiltrosHistorial;
   proveedores?: Proveedor[];
   errorInicial?: string | null;
 }
 
 export function HistorialGrid({
-  initialTickets = [],
-  initialServicios = [],
-  initialGastosRecurrentes = [],
+  registros = [],
+  totalGeneral = 0,
+  filtrosIniciales = FILTROS_HISTORIAL_VACIOS,
   proveedores = [],
   errorInicial = null,
 }: HistorialGridProps) {
   const router = useRouter();
+  const pathname = usePathname();
   const [actualizando, startTransition] = useTransition();
 
-  const [busqueda, setBusqueda] = useState("");
-  const [tipoGasto, setTipoGasto] = useState<FiltroTipoGasto>("todos");
-  const [proveedorId, setProveedorId] = useState<string>("todos");
-  const [fechaInicio, setFechaInicio] = useState("");
-  const [fechaFin, setFechaFin] = useState("");
+  const qsUrl = filtrosAQueryString(filtrosIniciales);
+
+  const [filtros, setFiltros] = useState<FiltrosHistorial>(filtrosIniciales);
+  const [prevQsUrl, setPrevQsUrl] = useState(qsUrl);
+  const [ultimoQsEnviado, setUltimoQsEnviado] = useState(qsUrl);
+
+  // Si la URL cambia por fuera (atrás/adelante, enlace), se sincronizan los
+  // filtros locales. Si el cambio lo provocamos nosotros, se conservan para no
+  // perder lo que el usuario siga escribiendo.
+  if (qsUrl !== prevQsUrl) {
+    setPrevQsUrl(qsUrl);
+    if (qsUrl !== ultimoQsEnviado) {
+      setFiltros(filtrosIniciales);
+      setUltimoQsEnviado(qsUrl);
+    }
+  }
 
   const [registroDetalle, setRegistroDetalle] =
     useState<RegistroHistorial | null>(null);
@@ -63,16 +81,37 @@ export function HistorialGrid({
     setErrorMensaje(errorInicial);
   }
 
-  const registros = useMemo(
-    () =>
-      construirHistorial(
-        initialTickets,
-        initialServicios,
-        initialGastosRecurrentes,
-        proveedores,
-      ),
-    [initialTickets, initialServicios, initialGastosRecurrentes, proveedores],
-  );
+  const rangoFechasInvalido = esRangoFechasInvalido(filtros);
+  const filtrosActivos = hayFiltrosActivos(filtros);
+  const busquedaUrl = filtrosIniciales.busqueda.trim();
+
+  // Envía los filtros a la URL; la página (Server Component) vuelve a consultar
+  // el backend con ellos. La búsqueda de texto se aplica con un pequeño retraso.
+  useEffect(() => {
+    if (rangoFechasInvalido) return;
+
+    const qs = filtrosAQueryString(filtros);
+    if (qs === qsUrl) return;
+
+    const retraso =
+      filtros.busqueda.trim() !== busquedaUrl ? RETRASO_BUSQUEDA_MS : 0;
+
+    const timeout = setTimeout(() => {
+      setUltimoQsEnviado(qs);
+      startTransition(() => {
+        router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+      });
+    }, retraso);
+
+    return () => clearTimeout(timeout);
+  }, [filtros, qsUrl, busquedaUrl, rangoFechasInvalido, pathname, router]);
+
+  const actualizarFiltro = <K extends keyof FiltrosHistorial>(
+    clave: K,
+    valor: FiltrosHistorial[K],
+  ) => {
+    setFiltros((prev) => ({ ...prev, [clave]: valor }));
+  };
 
   const proveedoresOpciones = useMemo<OpcionProveedor[]>(() => {
     const mapa = new Map<string, string>();
@@ -89,28 +128,8 @@ export function HistorialGrid({
       .sort((a, b) => a.name.localeCompare(b.name, "es"));
   }, [proveedores, registros]);
 
-  const tieneSinProveedor = useMemo(
-    () => registros.some((r) => !r.proveedorId),
-    [registros],
-  );
-
-  const rangoFechasInvalido = Boolean(
-    fechaInicio && fechaFin && fechaInicio > fechaFin,
-  );
-
-  const filtrosActivos =
-    busqueda.trim() !== "" ||
-    tipoGasto !== "todos" ||
-    proveedorId !== "todos" ||
-    fechaInicio !== "" ||
-    fechaFin !== "";
-
   const handleLimpiarFiltros = () => {
-    setBusqueda("");
-    setTipoGasto("todos");
-    setProveedorId("todos");
-    setFechaInicio("");
-    setFechaFin("");
+    setFiltros(FILTROS_HISTORIAL_VACIOS);
   };
 
   const handleActualizar = () => {
@@ -120,59 +139,7 @@ export function HistorialGrid({
     });
   };
 
-  const registrosFiltrados = useMemo(() => {
-    if (rangoFechasInvalido) return [];
-
-    const q = busqueda.trim().toLowerCase();
-
-    return registros.filter((r) => {
-      if (tipoGasto !== "todos" && r.tipoGasto !== tipoGasto) {
-        return false;
-      }
-
-      if (proveedorId === "__sin_proveedor__") {
-        if (r.proveedorId) return false;
-      } else if (proveedorId !== "todos") {
-        if (r.proveedorId !== proveedorId) return false;
-      }
-
-      if (fechaInicio && (!r.fecha || r.fecha < fechaInicio)) {
-        return false;
-      }
-
-      if (fechaFin && (!r.fecha || r.fecha > fechaFin)) {
-        return false;
-      }
-
-      if (q) {
-        const coincideConcepto = r.concepto.toLowerCase().includes(q);
-        const coincideProveedor =
-          r.proveedorNombre?.toLowerCase().includes(q) ?? false;
-        const coincideFolio = r.folio?.toLowerCase().includes(q) ?? false;
-        const coincideDetalle =
-          r.detalleSecundario?.toLowerCase().includes(q) ?? false;
-
-        if (
-          !coincideConcepto &&
-          !coincideProveedor &&
-          !coincideFolio &&
-          !coincideDetalle
-        ) {
-          return false;
-        }
-      }
-
-      return true;
-    });
-  }, [
-    registros,
-    busqueda,
-    tipoGasto,
-    proveedorId,
-    fechaInicio,
-    fechaFin,
-    rangoFechasInvalido,
-  ]);
+  const registrosMostrados = rangoFechasInvalido ? [] : registros;
 
   const handleVerDetalle = (registro: RegistroHistorial) => {
     setRegistroDetalle(registro);
@@ -215,23 +182,23 @@ export function HistorialGrid({
       )}
 
       <HistorialMetrics
-        registrosFiltrados={registrosFiltrados}
-        totalGeneral={registros.length}
+        registrosFiltrados={registrosMostrados}
+        totalGeneral={totalGeneral}
       />
 
       <HistorialFiltros
-        busqueda={busqueda}
-        onBusquedaChange={setBusqueda}
-        tipoGasto={tipoGasto}
-        onTipoGastoChange={setTipoGasto}
-        proveedorId={proveedorId}
-        onProveedorIdChange={setProveedorId}
+        busqueda={filtros.busqueda}
+        onBusquedaChange={(v) => actualizarFiltro("busqueda", v)}
+        tipoGasto={filtros.tipoGasto}
+        onTipoGastoChange={(v) => actualizarFiltro("tipoGasto", v)}
+        proveedorId={filtros.proveedorId}
+        onProveedorIdChange={(v) => actualizarFiltro("proveedorId", v)}
         proveedoresOpciones={proveedoresOpciones}
-        tieneSinProveedor={tieneSinProveedor}
-        fechaInicio={fechaInicio}
-        onFechaInicioChange={setFechaInicio}
-        fechaFin={fechaFin}
-        onFechaFinChange={setFechaFin}
+        tieneSinProveedor
+        fechaInicio={filtros.fechaInicio}
+        onFechaInicioChange={(v) => actualizarFiltro("fechaInicio", v)}
+        fechaFin={filtros.fechaFin}
+        onFechaFinChange={(v) => actualizarFiltro("fechaFin", v)}
         rangoFechasInvalido={rangoFechasInvalido}
         filtrosActivos={filtrosActivos}
         onLimpiarFiltros={handleLimpiarFiltros}
@@ -239,12 +206,20 @@ export function HistorialGrid({
         actualizando={actualizando}
       />
 
-      <HistorialTable
-        registros={registrosFiltrados}
-        filtrosActivos={filtrosActivos}
-        onVerDetalle={handleVerDetalle}
-        onLimpiarFiltros={handleLimpiarFiltros}
-      />
+      <div
+        aria-busy={actualizando}
+        className={cn(
+          "transition-opacity w-full max-w-full min-w-0",
+          actualizando && "opacity-60",
+        )}
+      >
+        <HistorialTable
+          registros={registrosMostrados}
+          filtrosActivos={filtrosActivos}
+          onVerDetalle={handleVerDetalle}
+          onLimpiarFiltros={handleLimpiarFiltros}
+        />
+      </div>
 
       <HistorialDetalleDialog
         abierto={detalleAbierto}

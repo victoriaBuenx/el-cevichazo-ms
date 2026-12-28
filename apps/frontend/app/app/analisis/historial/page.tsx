@@ -1,60 +1,51 @@
 import { HistorialGrid } from "@/components/historial/historialGrid";
-import { getGastosRecurrentes } from "@/services/gastos-recurrentes.service";
+import {
+  esRangoFechasInvalido,
+  filtrosDesdeSearchParams,
+  hayFiltrosActivos,
+} from "@/components/historial/historialUtils";
+import { getHistorial } from "@/services/historial.service";
 import { getProveedores } from "@/services/proveedores.service";
-import { getServicios } from "@/services/servicios.service";
-import { getTickets } from "@/services/tickets.service";
-import type { GastoRecurrente } from "@/types/gastoRecurrente";
+import type { RegistroHistorial } from "@/types/historial";
 import type { Proveedor } from "@/types/proveedor";
-import type { Servicio } from "@/types/servicio";
-import type { Ticket } from "@/types/ticket";
 
-export default async function HistorialPage() {
-  let tickets: Ticket[] = [];
-  let servicios: Servicio[] = [];
-  let gastosRecurrentes: GastoRecurrente[] = [];
+export default async function HistorialPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
+}) {
+  const filtros = filtrosDesdeSearchParams(await searchParams);
+  const filtrosActivos = hayFiltrosActivos(filtros);
+  const rangoInvalido = esRangoFechasInvalido(filtros);
+
+  let registros: RegistroHistorial[] = [];
+  let totalGeneral = 0;
   let proveedores: Proveedor[] = [];
   const errores: string[] = [];
 
-  const [
-    ticketsResult,
-    serviciosResult,
-    recurrentesResult,
-    proveedoresResult,
-  ] = await Promise.allSettled([
-    getTickets(),
-    getServicios(),
-    getGastosRecurrentes(),
-    getProveedores(),
-  ]);
+  const [registrosResult, totalResult, proveedoresResult] =
+    await Promise.allSettled([
+      // Con un rango inválido no se consulta: el grid muestra el aviso.
+      rangoInvalido ? Promise.resolve([]) : getHistorial(filtros),
+      // Solo se necesita una segunda consulta para el total cuando hay filtros.
+      filtrosActivos ? getHistorial() : Promise.resolve(null),
+      getProveedores(),
+    ]);
 
-  if (ticketsResult.status === "fulfilled") {
-    tickets = ticketsResult.value;
+  if (registrosResult.status === "fulfilled") {
+    registros = registrosResult.value;
   } else {
     errores.push(
-      ticketsResult.reason instanceof Error
-        ? ticketsResult.reason.message
-        : "No se pudieron consultar los tickets.",
+      registrosResult.reason instanceof Error
+        ? registrosResult.reason.message
+        : "No se pudo consultar el historial de gastos.",
     );
   }
 
-  if (serviciosResult.status === "fulfilled") {
-    servicios = serviciosResult.value;
+  if (totalResult.status === "fulfilled") {
+    totalGeneral = totalResult.value?.length ?? registros.length;
   } else {
-    errores.push(
-      serviciosResult.reason instanceof Error
-        ? serviciosResult.reason.message
-        : "No se pudieron consultar los servicios.",
-    );
-  }
-
-  if (recurrentesResult.status === "fulfilled") {
-    gastosRecurrentes = recurrentesResult.value;
-  } else {
-    errores.push(
-      recurrentesResult.reason instanceof Error
-        ? recurrentesResult.reason.message
-        : "No se pudieron consultar los gastos recurrentes.",
-    );
+    totalGeneral = registros.length;
   }
 
   if (proveedoresResult.status === "fulfilled") {
@@ -77,9 +68,9 @@ export default async function HistorialPage() {
       </div>
 
       <HistorialGrid
-        initialTickets={tickets}
-        initialServicios={servicios}
-        initialGastosRecurrentes={gastosRecurrentes}
+        registros={registros}
+        totalGeneral={totalGeneral}
+        filtrosIniciales={filtros}
         proveedores={proveedores}
         errorInicial={errorInicial}
       />
