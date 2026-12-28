@@ -20,6 +20,7 @@ using ElCevichazo.Application.RecurringExpenses.Interfaces;
 using ElCevichazo.Application.RecurringExpenses.UseCases;
 using ElCevichazo.Application.ExpenseHistory.Interfaces;
 using ElCevichazo.Application.ExpenseHistory.UseCases;
+using ElCevichazo.Application.ExpenseAnalytics.UseCases;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -106,6 +107,7 @@ builder.Services.AddScoped<RegisterRecurringExpenseUseCase>();
 builder.Services.AddScoped<UpdateRecurringExpenseUseCase>();
 builder.Services.AddScoped<UpdateRecurringExpenseStatusUseCase>();
 builder.Services.AddScoped<GetExpenseHistoryUseCase>();
+builder.Services.AddScoped<GetExpenseSummaryUseCase>();
 
 
 
