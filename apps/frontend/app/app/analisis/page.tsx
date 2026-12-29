@@ -1,12 +1,16 @@
 import { AnalisisGrid } from "@/components/analisis/analisisGrid";
 import {
+  esRangoFechasInvalidoAnalisis,
   fechaAIsoLocal,
   filtrosAnalisisDesdeSearchParams,
 } from "@/components/analisis/analisisUtils";
+import { getAnalisisGastos } from "@/services/analisis.service";
 import { getProveedores } from "@/services/proveedores.service";
-import { getTickets } from "@/services/tickets.service";
+import {
+  ANALISIS_RESULTADO_VACIO,
+  type AnalisisGastosResultado,
+} from "@/types/analisis";
 import type { Proveedor } from "@/types/proveedor";
-import type { Ticket } from "@/types/ticket";
 
 export default async function AnalisisPage({
   searchParams,
@@ -14,27 +18,30 @@ export default async function AnalisisPage({
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 }) {
   const fechaReferencia = fechaAIsoLocal(new Date());
-  const filtrosIniciales = filtrosAnalisisDesdeSearchParams(
+  const filtros = filtrosAnalisisDesdeSearchParams(
     await searchParams,
     fechaReferencia,
   );
+  const rangoInvalido = esRangoFechasInvalidoAnalisis(filtros);
 
-  let tickets: Ticket[] = [];
+  let analisis: AnalisisGastosResultado = ANALISIS_RESULTADO_VACIO;
   let proveedores: Proveedor[] = [];
   let errorInicial: string | null = null;
 
-  const [ticketsResult, proveedoresResult] = await Promise.allSettled([
-    getTickets(),
+  const [analisisResult, proveedoresResult] = await Promise.allSettled([
+    rangoInvalido
+      ? Promise.resolve(ANALISIS_RESULTADO_VACIO)
+      : getAnalisisGastos(filtros),
     getProveedores(),
   ]);
 
-  if (ticketsResult.status === "fulfilled") {
-    tickets = ticketsResult.value;
+  if (analisisResult.status === "fulfilled") {
+    analisis = analisisResult.value;
   } else {
     errorInicial =
-      ticketsResult.reason instanceof Error
-        ? ticketsResult.reason.message
-        : "No se pudieron consultar los gastos registrados para su análisis.";
+      analisisResult.reason instanceof Error
+        ? analisisResult.reason.message
+        : "No se pudo consultar el análisis de gastos registrados.";
   }
 
   if (proveedoresResult.status === "fulfilled") {
@@ -55,9 +62,9 @@ export default async function AnalisisPage({
       </div>
 
       <AnalisisGrid
-        initialTickets={tickets}
+        analisis={analisis}
         proveedores={proveedores}
-        filtrosIniciales={filtrosIniciales}
+        filtrosIniciales={filtros}
         fechaReferencia={fechaReferencia}
         errorInicial={errorInicial}
       />

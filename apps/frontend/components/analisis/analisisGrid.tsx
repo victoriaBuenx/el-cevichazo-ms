@@ -17,8 +17,10 @@ import { Button } from "@/components/ui/button";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import {
+  ANALISIS_RESULTADO_VACIO,
   FILTROS_ANALISIS_VACIOS,
   type AgrupacionPeriodoAnalisis,
+  type AnalisisGastosResultado,
   type DimensionTipoGasto,
   type FiltroEstadoAnalisis,
   type FiltroMetodoAnalisis,
@@ -27,21 +29,11 @@ import {
   type PeriodoPresetAnalisis,
 } from "@/types/analisis";
 import type { Proveedor } from "@/types/proveedor";
-import type { Ticket } from "@/types/ticket";
 import {
-  agruparTicketsPorPeriodo,
-  calcularComparacionPeriodos,
-  calcularDistribucionTipo,
-  calcularGastosPorProveedor,
-  calcularIndicadoresAnalisis,
   calcularRangoPreset,
   esRangoFechasInvalidoAnalisis,
-  filtrarTicketsAnalisis,
-  filtrarTicketsSinFecha,
   filtrosAnalisisAQueryString,
   hayFiltrosAnalisisActivos,
-  obtenerMesesConRegistros,
-  resolverGranularidadEfectiva,
 } from "./analisisUtils";
 import {
   AnalisisFiltros,
@@ -54,7 +46,8 @@ import { AnalisisProveedoresChart } from "./analisisProveedoresChart";
 import { AnalisisComparacion } from "./analisisComparacion";
 
 interface AnalisisGridProps {
-  initialTickets?: Ticket[];
+  /** Indicadores, series y comparaciones ya filtrados y calculados por el backend. */
+  analisis?: AnalisisGastosResultado;
   proveedores?: Proveedor[];
   filtrosIniciales?: FiltrosAnalisis;
   fechaReferencia: string;
@@ -62,7 +55,7 @@ interface AnalisisGridProps {
 }
 
 export function AnalisisGrid({
-  initialTickets = [],
+  analisis = ANALISIS_RESULTADO_VACIO,
   proveedores = [],
   filtrosIniciales = FILTROS_ANALISIS_VACIOS,
   fechaReferencia,
@@ -72,11 +65,23 @@ export function AnalisisGrid({
   const pathname = usePathname();
   const [actualizando, startTransition] = useTransition();
 
+  const qsUrl = filtrosAnalisisAQueryString(filtrosIniciales);
+
   const [filtros, setFiltros] = useState<FiltrosAnalisis>(filtrosIniciales);
+  const [prevQsUrl, setPrevQsUrl] = useState(qsUrl);
+  const [ultimoQsEnviado, setUltimoQsEnviado] = useState(qsUrl);
+
+  // Sincroniza estado si la URL cambia por navegación externa (atrás/adelante)
+  if (qsUrl !== prevQsUrl) {
+    setPrevQsUrl(qsUrl);
+    if (qsUrl !== ultimoQsEnviado) {
+      setFiltros(filtrosIniciales);
+      setUltimoQsEnviado(qsUrl);
+    }
+  }
+
   const [dimensionTipo, setDimensionTipo] =
     useState<DimensionTipoGasto>("metodo_pago");
-  const [modoComparacion, setModoComparacion] =
-    useState<ModoComparacionAnalisis>("automatico");
 
   const [errorMensaje, setErrorMensaje] = useState<string | null>(errorInicial);
   const [prevErrorInicial, setPrevErrorInicial] = useState<string | null>(
@@ -88,154 +93,66 @@ export function AnalisisGrid({
     setErrorMensaje(errorInicial);
   }
 
-  // Sincroniza los filtros activos con la URL sin recargar la página
+  const rangoFechasInvalido = esRangoFechasInvalidoAnalisis(filtros);
+  const filtrosActivos = hayFiltrosAnalisisActivos(filtros);
+
+  // Navega actualizando searchParams para que el Server Component consulte al backend
   useEffect(() => {
-    if (typeof window === "undefined") return;
-    if (esRangoFechasInvalidoAnalisis(filtros)) return;
+    if (rangoFechasInvalido) return;
 
     const qs = filtrosAnalisisAQueryString(filtros);
-    const destino = qs ? `${pathname}?${qs}` : pathname;
-    const actual = `${window.location.pathname}${window.location.search}`;
-    if (actual !== destino) {
-      window.history.replaceState(null, "", destino);
-    }
-  }, [filtros, pathname]);
+    if (qs === qsUrl) return;
+
+    const timeout = setTimeout(() => {
+      setUltimoQsEnviado(qs);
+      startTransition(() => {
+        router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+      });
+    }, 0);
+
+    return () => clearTimeout(timeout);
+  }, [filtros, qsUrl, rangoFechasInvalido, pathname, router]);
 
   const proveedoresOpciones = useMemo<OpcionProveedorAnalisis[]>(() => {
     const mapa = new Map<string, string>();
     for (const p of proveedores) {
       mapa.set(p.id, p.name);
     }
-    for (const t of initialTickets) {
-      if (t.proveedorId && t.proveedorNombre && !mapa.has(t.proveedorId)) {
-        mapa.set(t.proveedorId, t.proveedorNombre);
+    for (const s of analisis.porProveedor) {
+      if (s.proveedorId && s.proveedorNombre && !mapa.has(s.proveedorId)) {
+        mapa.set(s.proveedorId, s.proveedorNombre);
       }
     }
     return Array.from(mapa.entries())
       .map(([id, name]) => ({ id, name }))
       .sort((a, b) => a.name.localeCompare(b.name, "es"));
-  }, [proveedores, initialTickets]);
+  }, [proveedores, analisis.porProveedor]);
 
-  const rangoFechasInvalido = esRangoFechasInvalidoAnalisis(filtros);
-  const filtrosActivos = hayFiltrosAnalisisActivos(filtros);
+  const mesesDisponibles = analisis.mesesDisponibles;
 
-  const ticketsSinFecha = useMemo(
-    () =>
-      filtrarTicketsSinFecha(
-        initialTickets,
-        filtros.proveedorId,
-        filtros.metodoPago,
-        filtros.estadoPago,
-      ),
-    [initialTickets, filtros.proveedorId, filtros.metodoPago, filtros.estadoPago],
-  );
-
-  const ticketsFiltrados = useMemo(
-    () => filtrarTicketsAnalisis(initialTickets, filtros),
-    [initialTickets, filtros],
-  );
-
-  const mesesDisponibles = useMemo(
-    () => obtenerMesesConRegistros(ticketsSinFecha),
-    [ticketsSinFecha],
-  );
-
-  const [mesActualSeleccionado, setMesActualSeleccionado] = useState<string>(
-    () => mesesDisponibles[0]?.key ?? "",
-  );
-  const [mesReferenciaSeleccionado, setMesReferenciaSeleccionado] =
-    useState<string>(() => mesesDisponibles[1]?.key ?? "");
-
-  const mesActualEfectivo = mesesDisponibles.some(
-    (m) => m.key === mesActualSeleccionado,
-  )
-    ? mesActualSeleccionado
-    : (mesesDisponibles[0]?.key ?? "");
+  const mesActualEfectivo =
+    filtros.mesActualComparacion &&
+    mesesDisponibles.some((m) => m.key === filtros.mesActualComparacion)
+      ? filtros.mesActualComparacion
+      : (mesesDisponibles[0]?.key ?? "");
 
   const mesReferenciaEfectivo =
-    mesesDisponibles.some((m) => m.key === mesReferenciaSeleccionado) &&
-    mesReferenciaSeleccionado !== mesActualEfectivo
-      ? mesReferenciaSeleccionado
+    filtros.mesReferenciaComparacion &&
+    mesesDisponibles.some((m) => m.key === filtros.mesReferenciaComparacion) &&
+    filtros.mesReferenciaComparacion !== mesActualEfectivo
+      ? filtros.mesReferenciaComparacion
       : (mesesDisponibles.find((m) => m.key !== mesActualEfectivo)?.key ?? "");
 
-  const indicadores = useMemo(
-    () => calcularIndicadoresAnalisis(ticketsFiltrados, proveedores),
-    [ticketsFiltrados, proveedores],
-  );
+  const datosMostrados = rangoFechasInvalido
+    ? ANALISIS_RESULTADO_VACIO
+    : analisis;
 
-  const granularidadEfectiva = useMemo(
-    () =>
-      resolverGranularidadEfectiva(
-        filtros.agrupacion,
-        filtros,
-        ticketsFiltrados,
-      ),
-    [filtros, ticketsFiltrados],
-  );
+  const segmentosTipo =
+    dimensionTipo === "metodo_pago"
+      ? datosMostrados.porMetodoPago
+      : datosMostrados.porEstadoPago;
 
-  const puntosPeriodo = useMemo(
-    () =>
-      agruparTicketsPorPeriodo(ticketsFiltrados, granularidadEfectiva, filtros),
-    [ticketsFiltrados, granularidadEfectiva, filtros],
-  );
-
-  const segmentosTipo = useMemo(
-    () => calcularDistribucionTipo(ticketsFiltrados, dimensionTipo),
-    [ticketsFiltrados, dimensionTipo],
-  );
-
-  const gastosPorProveedor = useMemo(
-    () => calcularGastosPorProveedor(ticketsFiltrados, proveedores),
-    [ticketsFiltrados, proveedores],
-  );
-
-  const comparacionAutomatica = useMemo(
-    () =>
-      calcularComparacionPeriodos({
-        ticketsSinFiltroFecha: ticketsSinFecha,
-        proveedores,
-        filtros,
-        modo: "automatico",
-        mesActualClave: mesActualEfectivo,
-        mesReferenciaClave: mesReferenciaEfectivo,
-        dimensionTipo,
-      }),
-    [
-      ticketsSinFecha,
-      proveedores,
-      filtros,
-      mesActualEfectivo,
-      mesReferenciaEfectivo,
-      dimensionTipo,
-    ],
-  );
-
-  const comparacionActiva = useMemo(
-    () =>
-      modoComparacion === "automatico"
-        ? comparacionAutomatica
-        : calcularComparacionPeriodos({
-            ticketsSinFiltroFecha: ticketsSinFecha,
-            proveedores,
-            filtros,
-            modo: "meses",
-            mesActualClave: mesActualEfectivo,
-            mesReferenciaClave: mesReferenciaEfectivo,
-            dimensionTipo,
-          }),
-    [
-      modoComparacion,
-      comparacionAutomatica,
-      ticketsSinFecha,
-      proveedores,
-      filtros,
-      mesActualEfectivo,
-      mesReferenciaEfectivo,
-      dimensionTipo,
-    ],
-  );
-
-  // Controladores de filtros
+  // Controladores que actualizan los filtros enviados al backend
   const handlePresetChange = (preset: PeriodoPresetAnalisis) => {
     if (preset === "todos") {
       setFiltros((prev) => ({
@@ -258,8 +175,7 @@ export function AnalisisGrid({
 
   const handleFechaInicioChange = (fecha: string) => {
     setFiltros((prev) => {
-      const nuevoFin = prev.fechaFin;
-      const sinFechas = !fecha && !nuevoFin;
+      const sinFechas = !fecha && !prev.fechaFin;
       return {
         ...prev,
         periodo: sinFechas ? "todos" : "personalizado",
@@ -270,8 +186,7 @@ export function AnalisisGrid({
 
   const handleFechaFinChange = (fecha: string) => {
     setFiltros((prev) => {
-      const nuevoInicio = prev.fechaInicio;
-      const sinFechas = !nuevoInicio && !fecha;
+      const sinFechas = !prev.fechaInicio && !fecha;
       return {
         ...prev,
         periodo: sinFechas ? "todos" : "personalizado",
@@ -296,6 +211,43 @@ export function AnalisisGrid({
     setFiltros((prev) => ({ ...prev, agrupacion }));
   };
 
+  const handleModoComparacionChange = (modo: ModoComparacionAnalisis) => {
+    setFiltros((prev) => ({
+      ...prev,
+      modoComparacion: modo,
+      mesActualComparacion:
+        modo === "meses" ? mesActualEfectivo : prev.mesActualComparacion,
+      mesReferenciaComparacion:
+        modo === "meses"
+          ? mesReferenciaEfectivo
+          : prev.mesReferenciaComparacion,
+    }));
+  };
+
+  const handleMesActualChange = (clave: string) => {
+    setFiltros((prev) => {
+      const nuevaRef =
+        mesReferenciaEfectivo === clave
+          ? (mesesDisponibles.find((m) => m.key !== clave)?.key ?? "")
+          : mesReferenciaEfectivo;
+      return {
+        ...prev,
+        modoComparacion: "meses",
+        mesActualComparacion: clave,
+        mesReferenciaComparacion: nuevaRef,
+      };
+    });
+  };
+
+  const handleMesReferenciaChange = (clave: string) => {
+    setFiltros((prev) => ({
+      ...prev,
+      modoComparacion: "meses",
+      mesActualComparacion: mesActualEfectivo,
+      mesReferenciaComparacion: clave,
+    }));
+  };
+
   const handleRestablecerFiltros = () => {
     setFiltros(FILTROS_ANALISIS_VACIOS);
   };
@@ -307,11 +259,13 @@ export function AnalisisGrid({
     });
   };
 
-  const sinDatosEnSistema = initialTickets.length === 0 && !errorMensaje;
+  const sinDatosEnSistema =
+    !analisis.tieneGastosRegistradosEnSistema && !errorMensaje;
   const sinResultadosConFiltro =
-    initialTickets.length > 0 &&
-    ticketsFiltrados.length === 0 &&
-    !rangoFechasInvalido;
+    analisis.tieneGastosRegistradosEnSistema &&
+    datosMostrados.indicadores.cantidadGastos === 0 &&
+    !rangoFechasInvalido &&
+    !errorMensaje;
 
   return (
     <TooltipProvider delay={120}>
@@ -373,9 +327,9 @@ export function AnalisisGrid({
           )}
         >
           <AnalisisMetrics
-            indicadores={indicadores}
+            indicadores={datosMostrados.indicadores}
             filtros={filtros}
-            comparacionAutomatica={comparacionAutomatica}
+            comparacionAutomatica={datosMostrados.comparacionAutomatica}
           />
 
           {sinDatosEnSistema ? (
@@ -420,9 +374,9 @@ export function AnalisisGrid({
           ) : (
             <>
               <AnalisisPeriodoChart
-                puntos={puntosPeriodo}
+                puntos={datosMostrados.porPeriodo}
                 agrupacionSeleccionada={filtros.agrupacion}
-                granularidadEfectiva={granularidadEfectiva}
+                granularidadEfectiva={datosMostrados.granularidadEfectiva}
                 onAgrupacionChange={handleAgrupacionChange}
               />
 
@@ -431,26 +385,26 @@ export function AnalisisGrid({
                   segmentos={segmentosTipo}
                   dimension={dimensionTipo}
                   onDimensionChange={setDimensionTipo}
-                  gastoTotal={indicadores.gastoTotal}
-                  cantidadTotal={indicadores.cantidadGastos}
+                  gastoTotal={datosMostrados.indicadores.gastoTotal}
+                  cantidadTotal={datosMostrados.indicadores.cantidadGastos}
                 />
 
                 <AnalisisProveedoresChart
-                  proveedores={gastosPorProveedor}
+                  proveedores={datosMostrados.porProveedor}
                   proveedorFiltradoId={filtros.proveedorId}
                   onSeleccionarProveedor={handleProveedorChange}
                 />
               </div>
 
               <AnalisisComparacion
-                comparacion={comparacionActiva}
-                modo={modoComparacion}
-                onModoChange={setModoComparacion}
+                comparacion={datosMostrados.comparacionActiva}
+                modo={filtros.modoComparacion}
+                onModoChange={handleModoComparacionChange}
                 mesesDisponibles={mesesDisponibles}
                 mesActualClave={mesActualEfectivo}
                 mesReferenciaClave={mesReferenciaEfectivo}
-                onMesActualChange={setMesActualSeleccionado}
-                onMesReferenciaChange={setMesReferenciaSeleccionado}
+                onMesActualChange={handleMesActualChange}
+                onMesReferenciaChange={handleMesReferenciaChange}
                 dimensionTipo={dimensionTipo}
               />
             </>
