@@ -22,7 +22,7 @@ public class ExpenseAnalyticsRepository : IExpenseAnalyticsRepository
             .AnyAsync();
     }
 
-    public async Task<List<ExpenseTicket>> GetFilteredTicketsAsync(ExpenseTicketAnalyticsFilter filter)
+    public async Task<List<ExpenseTicketAnalyticsRow>> GetFilteredTicketsAsync(ExpenseTicketAnalyticsFilter filter)
     {
         var query = ApplyBaseCriteria(_dbContext.ExpenseTickets.AsNoTracking(), filter);
 
@@ -40,7 +40,7 @@ public class ExpenseAnalyticsRepository : IExpenseAnalyticsRepository
 
         return await query
             .OrderByDescending(t => t.ExpenseDate)
-            .Select(t => new ExpenseTicket
+            .Select(t => new ExpenseTicketAnalyticsRow
             {
                 Id = t.Id,
                 ExpenseDate = t.ExpenseDate,
@@ -48,11 +48,7 @@ public class ExpenseAnalyticsRepository : IExpenseAnalyticsRepository
                 PaymentMethod = t.PaymentMethod,
                 PaymentStatus = t.PaymentStatus,
                 SupplierId = t.SupplierId,
-                Supplier = new Supplier
-                {
-                    Id = t.SupplierId,
-                    Name = t.Supplier.Name
-                }
+                SupplierName = t.Supplier.Name
             })
             .ToListAsync();
     }
