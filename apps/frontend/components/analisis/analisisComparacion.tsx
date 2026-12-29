@@ -117,6 +117,11 @@ export function AnalisisComparacion({
     ? comparacion.porProveedor
     : comparacion.porProveedor.slice(0, 5);
 
+  const variacionesTipo =
+    dimensionTipo === "metodo_pago"
+      ? comparacion.porMetodoPago
+      : comparacion.porEstadoPago;
+
   return (
     <Card className="border-border/60 shadow-xs w-full max-w-full min-w-0">
       <CardHeader className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between border-b border-border/50 pb-4">
@@ -410,7 +415,7 @@ export function AnalisisComparacion({
                 </div>
 
                 <div className="flex flex-col gap-2.5">
-                  {comparacion.porTipo.map((item) => (
+                  {variacionesTipo.map((item) => (
                     <div
                       key={item.id}
                       className="flex flex-col gap-1.5 rounded-lg border border-border/50 bg-card p-3"

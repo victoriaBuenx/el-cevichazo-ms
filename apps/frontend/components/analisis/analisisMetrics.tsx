@@ -7,9 +7,7 @@ import {
   TrophyIcon,
   CheckCircleIcon,
   CalendarBlankIcon,
-  ShieldCheckIcon,
 } from "@phosphor-icons/react";
-import { Badge } from "@/components/ui/badge";
 import type {
   ComparacionPeriodosAnalisis,
   FiltrosAnalisis,

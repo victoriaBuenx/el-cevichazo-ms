@@ -34,6 +34,9 @@ export type FiltrosAnalisis = {
   metodoPago: FiltroMetodoAnalisis;
   estadoPago: FiltroEstadoAnalisis;
   agrupacion: AgrupacionPeriodoAnalisis;
+  modoComparacion: ModoComparacionAnalisis;
+  mesActualComparacion: string; // YYYY-MM o ""
+  mesReferenciaComparacion: string; // YYYY-MM o ""
 };
 
 export const FILTROS_ANALISIS_VACIOS: FiltrosAnalisis = {
@@ -44,6 +47,9 @@ export const FILTROS_ANALISIS_VACIOS: FiltrosAnalisis = {
   metodoPago: "todos",
   estadoPago: "todos",
   agrupacion: "auto",
+  modoComparacion: "automatico",
+  mesActualComparacion: "",
+  mesReferenciaComparacion: "",
 };
 
 export type ProveedorDestacadoAnalisis = {
@@ -126,9 +132,13 @@ export type VariacionItemAnalisis = {
   montoReferencia: number;
   cantidadReferencia: number;
   diferenciaImporte: number;
-  /** null cuando montoReferencia === 0 (evita porcentajes infinitos o engañosos) */
   variacionPorcentaje: number | null;
-  estadoVariacion: "aumento" | "disminucion" | "sin_cambio" | "nuevo" | "sin_gasto_actual";
+  estadoVariacion:
+    | "aumento"
+    | "disminucion"
+    | "sin_cambio"
+    | "nuevo"
+    | "sin_gasto_actual";
 };
 
 export type ComparacionPeriodosAnalisis = {
@@ -142,7 +152,8 @@ export type ComparacionPeriodosAnalisis = {
   variacionCantidadPct: number | null;
   diferenciaPromedio: number;
   variacionPromedioPct: number | null;
-  porTipo: VariacionItemAnalisis[];
+  porMetodoPago: VariacionItemAnalisis[];
+  porEstadoPago: VariacionItemAnalisis[];
   porProveedor: VariacionItemAnalisis[];
 };
 
@@ -151,4 +162,59 @@ export type OpcionMesAnalisis = {
   label: string; // ej. "Diciembre 2026"
   cantidad: number;
   total: number;
+};
+
+export type AnalisisGastosResultado = {
+  tieneGastosRegistradosEnSistema: boolean;
+  granularidadEfectiva: GranularidadPeriodo;
+  indicadores: IndicadoresAnalisis;
+  porPeriodo: PuntoPeriodoAnalisis[];
+  porMetodoPago: SegmentoTipoAnalisis[];
+  porEstadoPago: SegmentoTipoAnalisis[];
+  porProveedor: GastoProveedorAnalisis[];
+  mesesDisponibles: OpcionMesAnalisis[];
+  comparacionAutomatica: ComparacionPeriodosAnalisis;
+  comparacionActiva: ComparacionPeriodosAnalisis;
+};
+
+const COMPARACION_VACIA: ComparacionPeriodosAnalisis = {
+  suficienteInformacion: false,
+  motivoInsuficiente:
+    "No existe información suficiente para realizar comparaciones entre periodos.",
+  actual: null,
+  referencia: null,
+  diferenciaTotal: 0,
+  variacionTotalPct: null,
+  diferenciaCantidad: 0,
+  variacionCantidadPct: null,
+  diferenciaPromedio: 0,
+  variacionPromedioPct: null,
+  porMetodoPago: [],
+  porEstadoPago: [],
+  porProveedor: [],
+};
+
+export const ANALISIS_RESULTADO_VACIO: AnalisisGastosResultado = {
+  tieneGastosRegistradosEnSistema: false,
+  granularidadEfectiva: "mes",
+  indicadores: {
+    gastoTotal: 0,
+    gastoPagado: 0,
+    gastoPendiente: 0,
+    cantidadGastos: 0,
+    cantidadPagados: 0,
+    cantidadPendientes: 0,
+    gastoPromedio: 0,
+    gastoMaximo: 0,
+    gastoMinimo: 0,
+    totalProveedoresActivosEnPeriodo: 0,
+    proveedorMayorGasto: null,
+  },
+  porPeriodo: [],
+  porMetodoPago: [],
+  porEstadoPago: [],
+  porProveedor: [],
+  mesesDisponibles: [],
+  comparacionAutomatica: COMPARACION_VACIA,
+  comparacionActiva: COMPARACION_VACIA,
 };
